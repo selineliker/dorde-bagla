@@ -15,6 +15,7 @@ const socket = io({
 // ── Bağlantı durumu ───────────────────────
 socket.on('connect', () => {
   console.log('✅ Sunucuya bağlandı:', socket.id);
+  document.getElementById('boot-screen').classList.add('hidden');
 
   // Bağlantı göstergesini kaldır
   const banner = document.getElementById('connection-banner');
@@ -44,6 +45,15 @@ socket.on('reconnect_attempt', (attempt) => {
 
 socket.on('connect_error', (err) => {
   console.log('❌ Bağlantı hatası:', err.message);
+});
+
+setTimeout(() => {
+  document.getElementById('boot-text').textContent = 'Sunucu uyanıyor, bir dakika kadar sürebilir...';
+}, 5000);
+
+// Uygulamaya geri dönünce hemen bağlan
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !socket.connected) socket.connect();
 });
 
 function showConnectionBanner(text) {
@@ -330,6 +340,13 @@ socket.on('rejoin-success', ({ code, playerNumber, board, currentTurn, gameActiv
   state.currentTurn = currentTurn;
   state.gameActive = gameActive;
 
+  // Rakip henüz katılmadıysa bekleme ekranında kal
+  if (!player2) {
+    els.roomCodeText.textContent = code;
+    showScreen('waiting');
+    return;
+  }
+
   const p1Info = document.querySelector('.player1-info');
   const p2Info = document.querySelector('.player2-info');
 
@@ -354,12 +371,23 @@ socket.on('rejoin-success', ({ code, playerNumber, board, currentTurn, gameActiv
   els.gameOverOverlay.classList.add('hidden');
   els.disconnectOverlay.classList.add('hidden');
   showScreen('game');
+
+  // Oyun biz yokken bittiyse "Tekrar Oyna" ekranını göster
+  if (!gameActive) {
+    els.gameOverEmoji.textContent = '🏁';
+    els.gameOverTitle.textContent = 'Oyun bitti';
+    els.gameOverSubtitle.textContent = 'Yeni el için tekrar oyna.';
+    els.rematchStatus.classList.add('hidden');
+    els.btnPlayAgain.style.display = '';
+    els.gameOverOverlay.classList.remove('hidden');
+  }
   console.log('✅ Odaya yeniden bağlanıldı!');
 });
 
 socket.on('rejoin-error', () => {
   clearRoomInfo();
-  // Lobiye dön
+  showScreen('lobby');
+  showError('Oda kapanmış, yeni bir oda kur.');
 });
 
 // Rakip katıldı (oda sahibine)

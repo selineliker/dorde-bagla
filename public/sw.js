@@ -1,40 +1,39 @@
-const CACHE_NAME = 'dorde-bagla-v1';
-const urlsToCache = [
-  '/',
-  '/style.css',
-  '/game.js',
-  '/icon-512.png',
-  '/manifest.json'
-];
+// Dosyalar telefonda saklanır: sunucu uyurken bile kendi açılış ekranımız görünür.
+// public içindeki bir dosyayı değiştirince bu sürüm numarasını artır.
+const CACHE_NAME = 'dorde-bagla-v2';
+const FILES = ['/', '/style.css', '/game.js', '/socket.io/socket.io.js', '/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(urlsToCache))
-  );
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(FILES.map(async (url) => {
+      const res = await fetch(url, { cache: 'reload' });
+      // Render'ın "uyanıyor" sayfasını yanlışlıkla saklama
+      const isHtml = (res.headers.get('content-type') || '').includes('text/html');
+      const ok = res.ok && (url === '/' ? (await res.clone().text()).includes('boot-screen') : !isHtml);
+      if (!ok) throw new Error('Saklanamadı: ' + url);
+      await cache.put(url, res);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) =>
-      Promise.all(
-        cacheNames.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name))
-      )
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
-  // Socket.io isteklerini cache'leme
-  if (event.request.url.includes('socket.io')) {
-    event.respondWith(fetch(event.request));
-    return;
-  }
+  const url = new URL(event.request.url);
+  const path = url.pathname === '/index.html' ? '/' : url.pathname;
+  if (event.request.method !== 'GET' || url.origin !== location.origin || !FILES.includes(path)) return;
 
   event.respondWith(
-    fetch(event.request).catch(() =>
-      caches.match(event.request)
-    )
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.match(path))
+      .then((cached) => cached || fetch(event.request))
   );
 });

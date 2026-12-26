@@ -443,18 +443,10 @@ body {
   transition: opacity 0.15s ease;
 }
 
-.cell.hoverable:hover::after {
-  opacity: 0.3;
-}
-
-.cell.hover-red:hover::after {
-  background: var(--red);
-  opacity: 0.25;
-}
-
-.cell.hover-yellow:hover::after {
-  background: var(--yellow);
-  opacity: 0.25;
+@media (hover: hover) and (pointer: fine) {
+  .cell.hoverable:hover::after { opacity: 0.3; }
+  .cell.hover-red:hover::after { background: var(--red); opacity: 0.25; }
+  .cell.hover-yellow:hover::after { background: var(--yellow); opacity: 0.25; }
 }
 
 /* Taş renkleri */
@@ -645,3 +637,15 @@ body {
     max-width: 420px;
   }
 }
+
+/* ── Açılış ekranı: dönen pullar ── */
+.boot-screen {
+  position: fixed; inset: 0; z-index: 10000; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+  text-align: center; padding: 24px;
+}
+.boot-discs { display: flex; gap: 18px; perspective: 600px; }
+.boot-discs span { width: 52px; height: 52px; border-radius: 50%; animation: boot-spin 1.4s linear infinite; }
+.boot-discs span:nth-child(odd) { background: radial-gradient(circle at 35% 35%, #ff6b7a, var(--red) 55%, #cc2233); }
+.boot-discs span:nth-child(even) { background: radial-gradient(circle at 35% 35%, #ffd36b, var(--yellow) 55%, #c98600); animation-delay: -0.7s; }
+@keyframes boot-spin { to { transform: rotateY(360deg); } }

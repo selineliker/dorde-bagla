@@ -125,6 +125,14 @@ io.on('connection', (socket) => {
     }
 
     room.players.push({ id: socket.id, name: playerName, score: 0 });
+    if (room.disconnectTimers[0]) {
+      // Kurucu o an kopuksa ona 60 sn daha tanı
+      clearTimeout(room.disconnectTimers[0]);
+      room.disconnectTimers[0] = setTimeout(() => {
+        io.to(roomCode).emit('opponent-disconnected');
+        rooms.delete(roomCode);
+      }, 60000);
+    }
     room.gameActive = true;
     socket.join(roomCode);
     socket.roomCode = roomCode;
@@ -283,8 +291,8 @@ io.on('connection', (socket) => {
       currentTurn: room.currentTurn,
       gameActive: room.gameActive,
       player1: room.players[0].name,
-      player2: room.players[1].name,
-      scores: [room.players[0].score, room.players[1].score],
+      player2: room.players[1]?.name ?? null,
+      scores: [room.players[0].score, room.players[1]?.score ?? 0],
     });
 
     console.log(`Yeniden bağlandı: ${playerName} → Oda ${roomCode}`);
@@ -306,7 +314,8 @@ io.on('connection', (socket) => {
       io.to(room.players[otherPlayerIndex].id).emit('opponent-connection-lost');
     }
 
-    // 60 saniye bekle — geri dönmezse odayı sil
+    // Rakip beklerken 10 dk, oyun sırasında 60 sn tanı
+    const grace = room.players.length < 2 ? 10 * 60000 : 60000;
     room.disconnectTimers[playerIndex] = setTimeout(() => {
       const currentRoom = rooms.get(roomCode);
       if (!currentRoom) return;
@@ -318,7 +327,7 @@ io.on('connection', (socket) => {
       }
       rooms.delete(roomCode);
       console.log(`Oda silindi (zaman aşımı): ${roomCode}`);
-    }, 60000);
+    }, grace);
   });
 });
 
