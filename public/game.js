@@ -174,8 +174,10 @@ function goHome() {
   try { localStorage.removeItem('dordeBaglaRoom'); } catch { /* yok */ }
   state = null;
   clearTimeout(resultTimer);
-  ['game-over-overlay', 'modal'].forEach((id) => $(id).classList.add('hidden'));
+  ['game-over-overlay', 'modal', 'chat-panel'].forEach((id) => $(id).classList.add('hidden'));
   $('chat-log').replaceChildren();
+  setUnread(0);
+  clearBubble();
   refreshLobby();
   showScreen('lobby');
 }
@@ -216,7 +218,7 @@ function render(prev) {
   $('score-p1').textContent = $('t-win').textContent = state.wins[you];
   $('score-p2').textContent = $('t-loss').textContent = state.wins[1 - you];
   $('t-draw').textContent = state.draws;
-  if (moved) setTimeout(() => play('drop'), 300);
+  if (moved) setTimeout(() => play('drop'), 350);
   $('score-p1').style.color = `var(--p${you + 1})`;
   $('score-p2').style.color = `var(--p${2 - you})`;
 
@@ -227,10 +229,17 @@ function render(prev) {
   $('board').replaceChildren(...board.flatMap((line, row) => line.map((value, col) => {
     const cell = document.createElement('div');
     cell.className = 'cell';
-    if (value) cell.classList.add(`player${value}`);
-    else if (myTurn) cell.classList.add('hoverable');
-    if (moved && row === lastMove.row && col === lastMove.col) cell.classList.add('drop-anim');
-    if (winCells?.some(([r, c]) => r === row && c === col)) cell.classList.add('win-cell');
+    if (value) {
+      // Delik yerinde durur, pul içine konur
+      const disc = document.createElement('span');
+      disc.className = `disc d${value}`;
+      if (moved && row === lastMove.row && col === lastMove.col) {
+        disc.classList.add('fall');
+        disc.style.setProperty('--rows', row + 1);
+      }
+      if (winCells?.some(([r, c]) => r === row && c === col)) disc.classList.add('win');
+      cell.appendChild(disc);
+    } else if (myTurn) cell.classList.add('hoverable');
     cell.onclick = () => { if (myTurn) socket.emit('make-move', col); };
     return cell;
   })));
@@ -268,6 +277,8 @@ socket.on('state', (next) => {
   if (next.players.length < 2) {
     clearTimeout(resultTimer);
     $('game-over-overlay').classList.add('hidden');
+    $('chat-panel').classList.add('hidden');
+    clearBubble();
     $('room-code-text').textContent = next.code;
     showScreen('waiting');
     return;
@@ -299,6 +310,51 @@ socket.on('rejoin-error', () => {
 
 // ── Sohbet ─────────────────────────────────
 const say = (text) => { if (socket.connected) { socket.emit('chat', text); play('send'); } };
+
+// Sıra yazısının altındaki düşünce balonu: gelen mesaj ya da "yazıyor" noktaları
+let unread = 0;
+let bubbleText = '';
+let rivalTyping = false;
+let bubbleTimer;
+let typingTimer;
+let typingSent = 0;
+function drawBubble() {
+  const el = $('bubble');
+  el.classList.toggle('hidden', !bubbleText && !rivalTyping);
+  if (bubbleText) el.textContent = bubbleText;
+  else if (rivalTyping) el.innerHTML = '<span class="dots" aria-label="Rakibin yazıyor"><i></i><i></i><i></i></span>';
+}
+function clearBubble() {
+  bubbleText = '';
+  rivalTyping = false;
+  clearTimeout(bubbleTimer);
+  clearTimeout(typingTimer);
+  drawBubble();
+}
+function setUnread(n) {
+  unread = n;
+  $('chat-badge').textContent = n;
+  $('chat-badge').classList.toggle('hidden', !n);
+}
+function sendTyping(on) {
+  if (on && Date.now() - typingSent < 1500) return;
+  typingSent = on ? Date.now() : 0;
+  if (socket.connected) socket.emit('typing', on);
+}
+$('btn-chat').onclick = () => {
+  $('chat-panel').classList.toggle('hidden');
+  setUnread(0);
+  $('chat-log').scrollTop = $('chat-log').scrollHeight;
+};
+$('btn-chat-close').onclick = () => { $('chat-panel').classList.add('hidden'); sendTyping(false); };
+$('chat-input').oninput = () => sendTyping(!!$('chat-input').value.trim());
+$('chat-input').onblur = () => sendTyping(false);
+socket.on('typing', (on) => {
+  rivalTyping = on;
+  clearTimeout(typingTimer);
+  if (on) typingTimer = setTimeout(() => { rivalTyping = false; drawBubble(); }, 3000);
+  drawBubble();
+});
 $('emoji-row').replaceChildren(...EMOJIS.map((e) => {
   const b = document.createElement('button');
   b.type = 'button';
@@ -311,6 +367,7 @@ $('chat-form').onsubmit = (e) => {
   const text = $('chat-input').value.trim();
   if (!text || !socket.connected) return;
   say(text);
+  sendTyping(false);
   $('chat-input').value = '';
 };
 socket.on('chat', ({ from, text }) => {
@@ -320,7 +377,14 @@ socket.on('chat', ({ from, text }) => {
   line.textContent = text;
   $('chat-log').appendChild(line);
   $('chat-log').scrollTop = $('chat-log').scrollHeight;
-  if (!mine) play('receive');
+  if (mine) return;
+  play('receive');
+  rivalTyping = false;
+  bubbleText = text;
+  clearTimeout(bubbleTimer);
+  bubbleTimer = setTimeout(() => { bubbleText = ''; drawBubble(); }, 3500);
+  drawBubble();
+  if ($('chat-panel').classList.contains('hidden')) setUnread(unread + 1);
 });
 
 // ── Confetti ───────────────────────────────
@@ -363,7 +427,7 @@ socket.on('connect', () => {
   banner('');
   if (session) socket.emit('rejoin-room', session);
 });
-socket.on('disconnect', () => banner('İnternet bağlantın koptu, tekrar deneniyor...'));
+socket.on('disconnect', () => banner('Tekrar bağlanıyorsunuz...'));
 setTimeout(() => { $('boot-text').textContent = 'Sunucu uyanıyor, bir dakika kadar sürebilir...'; }, 5000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && !socket.connected) socket.connect();

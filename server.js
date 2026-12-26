@@ -250,6 +250,11 @@ io.on('connection', (socket) => {
     sync(room);
   });
 
+  socket.on('typing', (on) => {
+    const { room } = current();
+    if (room) socket.to(room.code).emit('typing', !!on);
+  });
+
   socket.on('chat', (text) => {
     const { room, index, player } = current();
     const msg = clean(text, 120);
