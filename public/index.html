@@ -26,6 +26,7 @@
 
   <!-- ═══════════ GİRİŞ EKRANI ═══════════ -->
   <div id="lobby-screen" class="screen active">
+    <button class="corner-btn right" id="btn-settings" aria-label="Ayarlar">⚙️</button>
     <div class="lobby-container">
       <div class="logo-section">
         <div class="logo-icon">
@@ -38,8 +39,14 @@
         <p class="subtitle">Arkadaşınla online oyna!</p>
       </div>
 
+      <div class="stats">
+        <div><b id="stat-win">0</b>Galibiyet</div>
+        <div><b id="stat-loss">0</b>Mağlubiyet</div>
+        <div><b id="stat-draw">0</b>Beraberlik</div>
+      </div>
+
       <div class="input-group">
-        <label for="player-name">İsmin</label>
+        <label for="player-name">Bu oyundaki ismin</label>
         <input type="text" id="player-name" placeholder="İsmini gir..." maxlength="15" autocomplete="off">
       </div>
 
@@ -63,14 +70,44 @@
       </div>
 
       <p id="lobby-error" class="error-msg hidden"></p>
+      <button class="link-btn" id="btn-help">❓ Nasıl oynanır?</button>
+    </div>
+  </div>
+
+  <!-- ═══════════ AYARLAR EKRANI ═══════════ -->
+  <div id="settings-screen" class="screen">
+    <button class="corner-btn left" id="btn-settings-back" aria-label="Geri">←</button>
+    <div class="lobby-container settings">
+      <h2>Ayarlar</h2>
+      <section>
+        <h3>Profil</h3>
+        <div class="input-group"><input type="text" id="set-name" placeholder="Kalıcı ismin" maxlength="15" autocomplete="off"></div>
+        <div class="picker" id="pick-avatar"></div>
+      </section>
+      <section>
+        <h3>Benim pulum</h3>
+        <div class="picker" id="pick-mine"></div>
+        <h3>Rakibimin pulu</h3>
+        <div class="picker" id="pick-rival"></div>
+        <p class="hint">Renkler, odayı kuranın ayarlarına göre belirlenir.</p>
+      </section>
+      <section>
+        <h3>Sesler</h3>
+        <label class="toggle">Kazanma <input type="checkbox" id="snd-win"></label>
+        <label class="toggle">Kaybetme <input type="checkbox" id="snd-loss"></label>
+        <label class="toggle">Beraberlik <input type="checkbox" id="snd-draw"></label>
+        <label class="toggle">Odaya giriş <input type="checkbox" id="snd-join"></label>
+      </section>
+      <button class="btn btn-primary" id="btn-save">Kaydet</button>
     </div>
   </div>
 
   <!-- ═══════════ BEKLEYİŞ EKRANI ═══════════ -->
   <div id="waiting-screen" class="screen">
+    <button class="corner-btn left leave-btn" aria-label="Ana menü">🏠</button>
     <div class="waiting-container">
       <div class="spinner"></div>
-      <h2>Rakip Bekleniyor...</h2>
+      <h2>Diğer oyuncu bekleniyor...</h2>
       <p>Oda kodunu arkadaşına gönder:</p>
       <div class="room-code-display">
         <span id="room-code-text"></span>
@@ -84,6 +121,8 @@
 
   <!-- ═══════════ OYUN EKRANI ═══════════ -->
   <div id="game-screen" class="screen">
+    <button class="corner-btn left leave-btn" aria-label="Ana menü">🏠</button>
+    <button class="chat-fab" id="btn-chat" aria-label="Sohbet">💬<span id="chat-badge" class="hidden">0</span></button>
     <div class="game-container">
       <!-- Üst bar -->
       <div class="game-header">
@@ -123,17 +162,28 @@
         </div>
       </div>
 
-      <!-- Rakip ayrıldı -->
-      <div id="disconnect-overlay" class="game-over-overlay hidden">
-        <div class="game-over-card">
-          <div class="game-over-emoji">😢</div>
-          <h2>Rakip Ayrıldı</h2>
-          <p>Bağlantı koptu.</p>
-          <button id="btn-back-lobby" class="btn btn-primary">Lobiye Dön</button>
-        </div>
-      </div>
     </div>
   </div>
+
+  <div id="chat-panel" class="chat-panel hidden">
+    <div class="chat-head">Sohbet <button id="btn-chat-close" aria-label="Kapat">✕</button></div>
+    <div id="chat-log" class="chat-log"></div>
+    <div class="emoji-row" id="emoji-row"></div>
+    <form id="chat-form">
+      <input id="chat-input" maxlength="120" placeholder="Mesaj yaz..." autocomplete="off">
+      <button type="submit">Gönder</button>
+    </form>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="modal-title"></h3>
+      <p id="modal-text"></p>
+      <button class="btn btn-primary" id="modal-ok">Tamam</button>
+      <button class="btn btn-secondary" id="modal-cancel">Vazgeç</button>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="game.js"></script>

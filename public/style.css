@@ -649,3 +649,62 @@ body {
 .boot-discs span:nth-child(odd) { background: radial-gradient(circle at 35% 35%, #ff6b7a, var(--red) 55%, #cc2233); }
 .boot-discs span:nth-child(even) { background: radial-gradient(circle at 35% 35%, #ffd36b, var(--yellow) 55%, #c98600); animation-delay: -0.7s; }
 @keyframes boot-spin { to { transform: rotateY(360deg); } }
+
+/* ── Yeni düzen ── */
+:root { --p1-light:#ff5a66; --p1:#f50018; --p1-dark:#a80010; --p2-light:#ffe94d; --p2:#ffc400; --p2-dark:#c78600; }
+.screen { position: relative; }
+.screen.active { overflow-y: auto; }
+.lobby-container { margin: auto; gap: 18px; }
+
+/* Daha doygun tahta ve pullar */
+.board { background: linear-gradient(145deg, #1668ff, #0038c4); border: 3px solid #5a9bff; box-shadow: 0 8px 32px rgba(0,90,255,.4); }
+.cell { background: #000716; box-shadow: inset 0 3px 6px rgba(0,0,0,.8), 0 0 0 2px #002a8f; }
+.cell.player1 { background: radial-gradient(circle at 35% 35%, var(--p1-light), var(--p1) 55%, var(--p1-dark)); box-shadow: inset 0 -3px 6px rgba(0,0,0,.3), 0 0 0 2px #fff6, 0 0 8px var(--p1); }
+.cell.player2 { background: radial-gradient(circle at 35% 35%, var(--p2-light), var(--p2) 55%, var(--p2-dark)); box-shadow: inset 0 -3px 6px rgba(0,0,0,.3), 0 0 0 2px #fff6, 0 0 8px var(--p2); }
+
+/* Skorlar yukarıda */
+#game-screen { padding: 0; }
+#game-screen .game-container { justify-content: flex-start; padding: 16px 10px 76px; gap: 8px; }
+#game-screen .game-header { padding: 0 48px; gap: 12px; min-height: 44px; }
+#game-screen .player-label { max-width: 80px; }
+.player-info .player-score { text-shadow: none; }
+#game-screen .board-wrapper { margin: auto 0; max-width: min(420px, calc((100dvh - 220px) * 6 / 7)); }
+
+.corner-btn { position: absolute; top: 14px; z-index: 50; width: 44px; height: 44px; border-radius: 12px; background: #111428; border: 2px solid #2e3560; color: #fff; font-size: 1.2rem; cursor: pointer; }
+.corner-btn.left { left: 12px; }
+.corner-btn.right { right: 12px; }
+.game-over-overlay { z-index: 40; }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.stats div { background: var(--surface); border: 2px solid #1e2340; border-radius: 12px; padding: 10px 4px; text-align: center; font-size: .72rem; color: var(--text-muted); }
+.stats b { display: block; font-size: 1.4rem; color: var(--text); }
+.link-btn { background: none; border: 0; color: var(--text-muted); font: inherit; cursor: pointer; }
+
+.settings { padding-top: 48px; }
+.settings section { width: 100%; background: var(--surface); border: 2px solid #1e2340; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.settings h3 { font-size: .85rem; color: var(--text-muted); }
+.picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.picker button { width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; background: #171b33; font-size: 1.3rem; cursor: pointer; }
+.picker button.selected { border-color: #fff; }
+.hint { font-size: .75rem; color: var(--text-muted); }
+.toggle { display: flex; justify-content: space-between; align-items: center; }
+.toggle input { width: 22px; height: 22px; accent-color: var(--green); }
+
+.chat-fab { position: absolute; right: 14px; bottom: 14px; z-index: 50; width: 54px; height: 54px; border-radius: 50%; border: 0; background: #1668ff; font-size: 1.5rem; cursor: pointer; }
+.chat-fab span { position: absolute; top: -4px; right: -4px; min-width: 22px; line-height: 22px; border-radius: 11px; background: #f50018; color: #fff; font-size: .75rem; font-weight: 800; }
+.chat-panel { position: fixed; left: 0; right: 0; bottom: 0; max-width: 440px; margin: auto; height: min(55dvh, 420px); z-index: 300; background: #0d1022; border: 2px solid #2e3560; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.chat-head { display: flex; justify-content: space-between; font-weight: 800; }
+.chat-head button { background: none; border: 0; color: #fff; font-size: 1.2rem; padding: 0 8px; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.msg { align-self: flex-start; max-width: 80%; background: #1e2340; padding: 7px 12px; border-radius: 14px; overflow-wrap: anywhere; }
+.msg.mine { align-self: flex-end; background: #1668ff; }
+.emoji-row { display: flex; justify-content: space-between; }
+.emoji-row button { background: none; border: 0; font-size: 1.45rem; padding: 2px; cursor: pointer; }
+#chat-form { display: flex; gap: 8px; }
+#chat-input { flex: 1; min-width: 0; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 2px solid #2e3560; background: #000; color: #fff; user-select: text; -webkit-user-select: text; }
+#chat-form button { border: 0; border-radius: 10px; padding: 0 16px; background: var(--green); font-weight: 700; }
+
+.modal { position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.modal-card { width: 100%; max-width: 340px; background: #111428; border: 2px solid #2e3560; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; z-index: 600; background: #fff; color: #000; padding: 9px 16px; border-radius: 12px; font-weight: 600; overflow-wrap: anywhere; pointer-events: none; }
+#connection-banner { position: fixed; top: 0; left: 0; right: 0; background: #f50018; color: #fff; text-align: center; padding: 8px; font-size: .85rem; font-weight: 600; z-index: 9999; }

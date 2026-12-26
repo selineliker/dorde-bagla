@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const { randomUUID } = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
@@ -85,249 +86,164 @@ function dropPiece(board, col, player) {
 }
 
 // ── Socket.io olayları ────────────────────────────────────
+const COLORS = ['red', 'yellow', 'green', 'blue', 'purple', 'pink', 'orange'];
+const AVATARS = ['😀', '😎', '🦊', '🐱', '🐼', '🦁', '🐸', '🦄', '👑', '🔥'];
+const clean = (v, n) => String(v ?? '').trim().slice(0, n);
+
+function newPlayer(socket, data) {
+  return {
+    id: socket.id,
+    token: randomUUID(),
+    name: clean(data.name, 15) || 'Oyuncu',
+    avatar: AVATARS.includes(data.avatar) ? data.avatar : AVATARS[0],
+    score: 0,
+    online: true,
+    timer: null,
+  };
+}
+
+function resetBoard(room, turn) {
+  Object.assign(room, { board: createEmptyBoard(), currentTurn: turn, winner: null, winCells: null,
+    lastMove: null, over: false, votes: new Set() });
+}
+
+// Her oyuncuya odanın güncel hâlini gönder
+function sync(room) {
+  room.players.forEach((p, you) => {
+    io.to(p.id).emit('state', {
+      code: room.code, you, colors: room.colors, board: room.board, turn: room.currentTurn,
+      over: room.over, winner: room.winner, winCells: room.winCells, lastMove: room.lastMove,
+      voted: room.votes.has(p.token),
+      rivalWants: room.players.some((o) => o !== p && room.votes.has(o.token)),
+      players: room.players.map((o) => ({ name: o.name, avatar: o.avatar, score: o.score, online: o.online })),
+    });
+  });
+}
+
+// Rakip beklerken 10 dk, oyun sırasında 60 sn tanı
+function arm(room, player) {
+  clearTimeout(player.timer);
+  player.timer = setTimeout(() => removePlayer(room, player), room.players.length < 2 ? 10 * 60000 : 60000);
+}
+
+function removePlayer(room, player) {
+  const i = room.players.indexOf(player);
+  if (i === -1) return;
+  clearTimeout(player.timer);
+  room.players.splice(i, 1);
+  if (!room.players.length) return rooms.delete(room.code);
+
+  // Kalan oyuncu odanın sahibi olur, pul rengi değişmez
+  const rest = room.players[0];
+  if (i === 0) room.colors.reverse();
+  rest.score = 0;
+  resetBoard(room, 1);
+  if (!rest.online) arm(room, rest);
+  io.to(rest.id).emit('notice', `${player.name} oyundan ayrıldı`);
+  sync(room);
+}
+
 io.on('connection', (socket) => {
-  console.log(`Bağlandı: ${socket.id}`);
+  const current = () => {
+    const room = rooms.get(socket.data.code);
+    const player = room?.players.find((p) => p.token === socket.data.token && p.id === socket.id);
+    return player ? { room, player, index: room.players.indexOf(player) } : {};
+  };
 
-  // ── Oda oluştur ──────────────────────────────────────
-  socket.on('create-room', (playerName) => {
-    const code = generateRoomCode();
-    const room = {
-      code,
-      players: [{ id: socket.id, name: playerName, score: 0 }],
-      board: createEmptyBoard(),
-      currentTurn: 1,
-      gameActive: false,
-      winner: null,
-      disconnectTimers: {},
-      playAgainVotes: new Set(),
-    };
-    rooms.set(code, room);
-    socket.join(code);
-    socket.roomCode = code;
-    socket.playerNumber = 1;
+  const enter = (room, player) => {
+    socket.data = { code: room.code, token: player.token };
+    socket.join(room.code);
+    socket.emit('session', { code: room.code, token: player.token });
+  };
 
-    socket.emit('room-created', { code, playerNumber: 1, playerName });
-    console.log(`Oda oluşturuldu: ${code} — ${playerName}`);
+  const leave = () => {
+    const { room, player } = current();
+    if (!room) return;
+    socket.leave(room.code);
+    socket.data = {};
+    removePlayer(room, player);
+  };
+
+  socket.on('create-room', (data) => {
+    leave();
+    const player = newPlayer(socket, data || {});
+    let colors = [data?.colors?.[0], data?.colors?.[1]];
+    if (!colors.every((c) => COLORS.includes(c)) || colors[0] === colors[1]) colors = ['red', 'yellow'];
+    const room = { code: generateRoomCode(), players: [player], colors };
+    resetBoard(room, 1);
+    rooms.set(room.code, room);
+    enter(room, player);
+    sync(room);
   });
 
-  // ── Odaya katıl ──────────────────────────────────────
-  socket.on('join-room', ({ code, playerName }) => {
-    const roomCode = code.toUpperCase().trim();
-    const room = rooms.get(roomCode);
-
-    if (!room) {
-      socket.emit('join-error', 'Oda bulunamadı! Kodu kontrol edin.');
-      return;
-    }
-    if (room.players.length >= 2) {
-      socket.emit('join-error', 'Oda dolu!');
-      return;
-    }
-
-    room.players.push({ id: socket.id, name: playerName, score: 0 });
-    if (room.disconnectTimers[0]) {
-      // Kurucu o an kopuksa ona 60 sn daha tanı
-      clearTimeout(room.disconnectTimers[0]);
-      room.disconnectTimers[0] = setTimeout(() => {
-        io.to(roomCode).emit('opponent-disconnected');
-        rooms.delete(roomCode);
-      }, 60000);
-    }
-    room.gameActive = true;
-    socket.join(roomCode);
-    socket.roomCode = roomCode;
-    socket.playerNumber = 2;
-
-    socket.emit('room-joined', {
-      code: roomCode,
-      playerNumber: 2,
-      playerName,
-      opponentName: room.players[0].name,
-    });
-
-    io.to(room.players[0].id).emit('opponent-joined', {
-      opponentName: playerName,
-    });
-
-    io.to(roomCode).emit('game-start', {
-      board: room.board,
-      currentTurn: room.currentTurn,
-      player1: room.players[0].name,
-      player2: room.players[1].name,
-      scores: [room.players[0].score, room.players[1].score],
-    });
-
-    console.log(`${playerName} odaya katıldı: ${roomCode}`);
+  socket.on('join-room', (data) => {
+    const room = rooms.get(clean(data?.code, 4).toUpperCase());
+    if (!room) return socket.emit('join-error', 'Oda bulunamadı! Kodu kontrol edin.');
+    if (room.players.length >= 2) return socket.emit('join-error', 'Oda dolu!');
+    leave();
+    const player = newPlayer(socket, data);
+    room.players.push(player);
+    if (!room.players[0].online) arm(room, room.players[0]);
+    enter(room, player);
+    sync(room);
   });
 
-  // ── Hamle yap ────────────────────────────────────────
+  socket.on('rejoin-room', (data) => {
+    const room = rooms.get(data?.code);
+    const player = room?.players.find((p) => p.token === data.token);
+    if (!player) return socket.emit('rejoin-error');
+    clearTimeout(player.timer);
+    Object.assign(player, { id: socket.id, online: true });
+    enter(room, player);
+    sync(room);
+  });
+
+  socket.on('leave-room', leave);
+
   socket.on('make-move', (col) => {
-    const room = rooms.get(socket.roomCode);
-    if (!room || !room.gameActive) return;
-    if (room.currentTurn !== socket.playerNumber) return;
-    if (col < 0 || col > 5) return;
-
-    const row = dropPiece(room.board, col, socket.playerNumber);
+    const { room, index } = current();
+    if (!room || room.over || room.players.length < 2) return;
+    const me = index + 1;
+    if (room.currentTurn !== me || !Number.isInteger(col) || col < 0 || col > 5) return;
+    const row = dropPiece(room.board, col, me);
     if (row === -1) return;
-
-    const winCells = checkWin(room.board, socket.playerNumber);
-
-    if (winCells) {
-      room.gameActive = false;
-      room.winner = socket.playerNumber;
-      room.players[socket.playerNumber - 1].score++;
-
-      io.to(socket.roomCode).emit('move-made', {
-        row, col,
-        player: socket.playerNumber,
-        board: room.board,
-        currentTurn: room.currentTurn,
-      });
-
-      io.to(socket.roomCode).emit('game-over', {
-        winner: socket.playerNumber,
-        winnerName: room.players[socket.playerNumber - 1].name,
-        winCells,
-        scores: [room.players[0].score, room.players[1].score],
-      });
-      return;
-    }
-
-    if (isBoardFull(room.board)) {
-      room.gameActive = false;
-      io.to(socket.roomCode).emit('move-made', {
-        row, col,
-        player: socket.playerNumber,
-        board: room.board,
-        currentTurn: room.currentTurn,
-      });
-      io.to(socket.roomCode).emit('game-over', {
-        winner: 0,
-        winnerName: null,
-        winCells: null,
-        scores: [room.players[0].score, room.players[1].score],
-      });
-      return;
-    }
-
-    room.currentTurn = room.currentTurn === 1 ? 2 : 1;
-
-    io.to(socket.roomCode).emit('move-made', {
-      row, col,
-      player: socket.playerNumber,
-      board: room.board,
-      currentTurn: room.currentTurn,
-    });
-  });
-
-  // ── Yeniden oyna ─────────────────────────────────────
-  socket.on('play-again', () => {
-    const room = rooms.get(socket.roomCode);
-    if (!room) return;
-
-    room.playAgainVotes.add(socket.playerNumber);
-
-    if (room.playAgainVotes.size === 2) {
-      room.board = createEmptyBoard();
-      room.currentTurn = room.winner ? (room.winner === 1 ? 2 : 1) : (room.currentTurn === 1 ? 2 : 1);
-      room.gameActive = true;
-      room.winner = null;
-      room.playAgainVotes = new Set();
-
-      io.to(socket.roomCode).emit('game-start', {
-        board: room.board,
-        currentTurn: room.currentTurn,
-        player1: room.players[0].name,
-        player2: room.players[1].name,
-        scores: [room.players[0].score, room.players[1].score],
-      });
+    room.lastMove = { row, col };
+    room.winCells = checkWin(room.board, me);
+    if (room.winCells) {
+      room.over = true;
+      room.winner = me;
+      room.players[index].score++;
+    } else if (isBoardFull(room.board)) {
+      room.over = true;
+      room.winner = 0;
     } else {
-      const otherPlayer = room.players.find(p => p.id !== socket.id);
-      if (otherPlayer) {
-        io.to(otherPlayer.id).emit('opponent-wants-rematch');
-      }
+      room.currentTurn = 3 - me;
     }
+    sync(room);
   });
 
-  // ── Odaya yeniden bağlanma (reconnect) ───────────────
-  socket.on('rejoin-room', ({ code, playerNumber, playerName }) => {
-    const roomCode = (code || '').toUpperCase().trim();
-    const room = rooms.get(roomCode);
-
-    if (!room) {
-      socket.emit('rejoin-error', 'Oda artık mevcut değil.');
-      return;
-    }
-
-    const playerIndex = playerNumber - 1;
-    if (playerIndex < 0 || playerIndex >= room.players.length) {
-      socket.emit('rejoin-error', 'Geçersiz oyuncu.');
-      return;
-    }
-
-    // Disconnect timer'ı iptal et
-    if (room.disconnectTimers[playerIndex]) {
-      clearTimeout(room.disconnectTimers[playerIndex]);
-      room.disconnectTimers[playerIndex] = null;
-    }
-
-    // Oyuncu bilgilerini güncelle
-    room.players[playerIndex].id = socket.id;
-    socket.join(roomCode);
-    socket.roomCode = roomCode;
-    socket.playerNumber = playerNumber;
-
-    // Diğer oyuncuya bildir
-    const otherPlayer = room.players.find((_, i) => i !== playerIndex);
-    if (otherPlayer) {
-      io.to(otherPlayer.id).emit('opponent-reconnected');
-    }
-
-    // Mevcut oyun durumunu gönder
-    socket.emit('rejoin-success', {
-      code: roomCode,
-      playerNumber,
-      board: room.board,
-      currentTurn: room.currentTurn,
-      gameActive: room.gameActive,
-      player1: room.players[0].name,
-      player2: room.players[1]?.name ?? null,
-      scores: [room.players[0].score, room.players[1]?.score ?? 0],
-    });
-
-    console.log(`Yeniden bağlandı: ${playerName} → Oda ${roomCode}`);
+  socket.on('play-again', () => {
+    const { room, player } = current();
+    if (!room || !room.over) return;
+    room.votes.add(player.token);
+    if (room.votes.size === 2) resetBoard(room, room.winner ? 3 - room.winner : 3 - room.currentTurn);
+    sync(room);
   });
 
-  // ── Bağlantı kopması (60 sn tolerans) ────────────────
+  socket.on('chat', (text) => {
+    const { room, index, player } = current();
+    const msg = clean(text, 120);
+    if (!room || !msg || Date.now() - (player.lastChat || 0) < 500) return;
+    player.lastChat = Date.now();
+    io.to(room.code).emit('chat', { from: index, text: msg, name: player.name });
+  });
+
   socket.on('disconnect', () => {
-    console.log(`Koptu: ${socket.id}`);
-    const roomCode = socket.roomCode;
-    const room = rooms.get(roomCode);
+    const { room, player } = current();
     if (!room) return;
-
-    const playerIndex = room.players.findIndex(p => p.id === socket.id);
-    if (playerIndex === -1) return;
-
-    // Diğer oyuncuya "geçici kopma" bildir
-    const otherPlayerIndex = playerIndex === 0 ? 1 : 0;
-    if (room.players[otherPlayerIndex]) {
-      io.to(room.players[otherPlayerIndex].id).emit('opponent-connection-lost');
-    }
-
-    // Rakip beklerken 10 dk, oyun sırasında 60 sn tanı
-    const grace = room.players.length < 2 ? 10 * 60000 : 60000;
-    room.disconnectTimers[playerIndex] = setTimeout(() => {
-      const currentRoom = rooms.get(roomCode);
-      if (!currentRoom) return;
-
-      // Diğer oyuncunun GÜNCEL ID'sini al (reconnect olmuş olabilir)
-      const otherP = currentRoom.players[otherPlayerIndex];
-      if (otherP) {
-        io.to(otherP.id).emit('opponent-disconnected');
-      }
-      rooms.delete(roomCode);
-      console.log(`Oda silindi (zaman aşımı): ${roomCode}`);
-    }, grace);
+    player.online = false;
+    arm(room, player);
+    sync(room);
   });
 });
 
