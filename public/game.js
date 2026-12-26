@@ -11,7 +11,7 @@ const PALETTE = {
   pink:   ['#ff7ad1', '#ff0f9b', '#b3006b'],
   orange: ['#ffa24d', '#ff6a00', '#b84a00'],
 };
-const AVATARS = ['😀', '😎', '🦊', '🐱', '🐼', '🦁', '🐸', '🦄', '👑', '🔥'];
+const ICONS = ['', '🦊', '🐱', '🐶', '🐼', '🦁', '🐸', '🦄', '🐧', '🐙', '🦋', '👑', '🔥', '⚡', '⭐', '🌙', '🍀', '🍓', '⚽', '🎮', '🚀', '🎧'];
 const EMOJIS = ['😂', '😍', '😎', '😢', '😡', '👏', '👍', '🔥', '🎉', '🤔'];
 
 // ── Kalıcı ayarlar (telefonda saklanır) ────
@@ -21,11 +21,14 @@ function load(key, defaults) {
 function store(key, value, box = localStorage) {
   try { box.setItem(key, JSON.stringify(value)); } catch { /* gizli sekme */ }
 }
-let settings = load('dbSettings', { name: '', avatar: '😀', mine: 'red', rival: 'yellow',
-  sounds: { win: true, loss: true, draw: true, join: true } });
-let stats = load('dbStats', { win: 0, loss: 0, draw: 0 });
+const SOUNDS = { win: true, loss: true, draw: true, join: true, drop: true, click: true, send: true, receive: true };
+let settings = load('dbSettings', { name: '', icon: '', mine: 'red', rival: 'yellow', sounds: {} });
+settings.sounds = { ...SOUNDS, ...settings.sounds };
+// Telefon kimliği: aynı telefon odaya iki kişi gibi giremesin
+const device = load('dbDevice', { id: Math.random().toString(36).slice(2) + Date.now().toString(36) });
+store('dbDevice', device);
 let session = null;
-try { session = JSON.parse(sessionStorage.getItem('dordeBaglaRoom')); } catch { /* yok */ }
+try { session = JSON.parse(localStorage.getItem('dordeBaglaRoom')); } catch { /* yok */ }
 
 // ── Sesler (dosyasız, telefonda üretilir) ──
 let audio;
@@ -35,21 +38,30 @@ document.addEventListener('pointerdown', () => {
   audio = audio || new Ctx();
   if (audio.state !== 'running') audio.resume();
 });
-const TUNES = { win: [523, 659, 784, 1047], loss: [392, 330, 262, 196], draw: [440, 440, 440], join: [660, 880] };
+const TUNES = { win: [523, 659, 784, 1047], loss: [392, 330, 262, 196], draw: [440, 440, 440], join: [660, 880],
+  drop: [240, 150], click: [900], send: [700, 1050], receive: [1175, 880, 1175] };
 function play(kind) {
   if (!settings.sounds[kind] || !audio) return;
   TUNES[kind].forEach((freq, i) => {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    const t = audio.currentTime + i * 0.15;
+    const step = ['drop', 'click', 'send', 'receive'].includes(kind) ? 0.07 : 0.15;
+    const t = audio.currentTime + i * step;
     osc.type = 'triangle';
     osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.2, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + step + 0.1);
     osc.connect(gain).connect(audio.destination);
     osc.start(t);
-    osc.stop(t + 0.25);
+    osc.stop(t + step + 0.1);
   });
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button, .toggle input') && !e.target.closest('.chat')) play('click');
+});
+function face(el, player) {
+  el.textContent = player.avatar || player.name.charAt(0).toLocaleUpperCase('tr');
 }
 
 // ── Ekranlar, uyarılar ─────────────────────
@@ -76,7 +88,6 @@ function modal(title, text, okLabel, onOk, cancel = true) {
 // ── Ana menü ve ayarlar ────────────────────
 function refreshLobby() {
   $('player-name').value = settings.name;
-  for (const k of ['win', 'loss', 'draw']) $(`stat-${k}`).textContent = stats[k];
 }
 function showError(msg) {
   $('lobby-error').textContent = msg;
@@ -90,7 +101,7 @@ function playerName() {
 }
 $('btn-create').onclick = () => {
   const name = playerName();
-  if (name) socket.emit('create-room', { name, avatar: settings.avatar, colors: [settings.mine, settings.rival] });
+  if (name) socket.emit('create-room', { name, avatar: settings.icon, device: device.id, colors: [settings.mine, settings.rival] });
 };
 $('btn-join-toggle').onclick = () => $('join-section').classList.toggle('hidden');
 $('btn-join').onclick = () => {
@@ -98,7 +109,7 @@ $('btn-join').onclick = () => {
   if (!name) return;
   const code = $('room-code-input').value.trim();
   if (code.length !== 4) return showError('4 haneli oda kodunu gir!');
-  socket.emit('join-room', { code, name, avatar: settings.avatar });
+  socket.emit('join-room', { code, name, avatar: settings.icon, device: device.id });
 };
 $('room-code-input').onkeyup = (e) => { if (e.key === 'Enter') $('btn-join').click(); };
 $('btn-help').onclick = () => modal('Nasıl oynanır?',
@@ -124,20 +135,20 @@ function picker(id, items, key, render) {
 }
 function drawPickers() {
   const dot = (b, c) => { b.className = 'swatch'; b.style.background = PALETTE[c][1]; b.setAttribute('aria-label', c); };
-  picker('pick-avatar', AVATARS, 'avatar', (b, a) => { b.textContent = a; });
+  picker('pick-avatar', ICONS, 'icon', (b, a) => { b.textContent = a || 'Aa'; b.title = a ? '' : 'Simge yok (ismin baş harfi)'; });
   picker('pick-mine', Object.keys(PALETTE), 'mine', dot);
   picker('pick-rival', Object.keys(PALETTE), 'rival', dot);
 }
 $('btn-settings').onclick = () => {
   draft = { ...settings };
   $('set-name').value = settings.name;
-  for (const k of Object.keys(TUNES)) $(`snd-${k}`).checked = settings.sounds[k];
+  for (const k of Object.keys(SOUNDS)) $(`snd-${k}`).checked = settings.sounds[k];
   drawPickers();
   showScreen('settings');
 };
 $('btn-settings-back').onclick = () => showScreen('lobby');
 $('btn-save').onclick = () => {
-  const sounds = Object.fromEntries(Object.keys(TUNES).map((k) => [k, $(`snd-${k}`).checked]));
+  const sounds = Object.fromEntries(Object.keys(SOUNDS).map((k) => [k, $(`snd-${k}`).checked]));
   settings = { ...draft, name: $('set-name').value.trim(), sounds };
   store('dbSettings', settings);
   refreshLobby();
@@ -152,12 +163,11 @@ $('btn-copy-code').onclick = () => {
 // ── Ana menüye dönüş ───────────────────────
 function goHome() {
   session = null;
-  try { sessionStorage.removeItem('dordeBaglaRoom'); } catch { /* yok */ }
+  try { localStorage.removeItem('dordeBaglaRoom'); } catch { /* yok */ }
   state = null;
   clearTimeout(resultTimer);
-  ['game-over-overlay', 'chat-panel', 'modal'].forEach((id) => $(id).classList.add('hidden'));
+  ['game-over-overlay', 'modal'].forEach((id) => $(id).classList.add('hidden'));
   $('chat-log').replaceChildren();
-  setUnread(0);
   refreshLobby();
   showScreen('lobby');
 }
@@ -189,10 +199,16 @@ function render(prev) {
   const moved = lastMove && prev?.board && prev.board[lastMove.row][lastMove.col] === 0;
 
   paint(state.colors);
-  $('name-p1').textContent = `${players[you].avatar} Sen`;
-  $('name-p2').textContent = `${rival.avatar} ${rival.name}`;
-  $('score-p1').textContent = players[you].score;
-  $('score-p2').textContent = rival.score;
+  $('name-p1').textContent = 'Sen';
+  $('name-p2').textContent = rival.name;
+  face($('av-p1'), players[you]);
+  face($('av-p2'), rival);
+  $('av-p1').style.borderColor = `var(--p${you + 1})`;
+  $('av-p2').style.borderColor = `var(--p${2 - you})`;
+  $('score-p1').textContent = $('t-win').textContent = state.wins[you];
+  $('score-p2').textContent = $('t-loss').textContent = state.wins[1 - you];
+  $('t-draw').textContent = state.draws;
+  if (moved) setTimeout(() => play('drop'), 300);
   $('score-p1').style.color = `var(--p${you + 1})`;
   $('score-p2').style.color = `var(--p${2 - you})`;
 
@@ -228,8 +244,6 @@ function showResult(live) {
   if (!live) return;
   play(kind);
   if (kind === 'win') launchConfetti();
-  stats[kind]++;
-  store('dbStats', stats);
 }
 function updateRematch() {
   $('btn-play-again').style.display = state.voted ? 'none' : '';
@@ -238,7 +252,7 @@ function updateRematch() {
 }
 $('btn-play-again').onclick = () => socket.emit('play-again');
 
-socket.on('session', (data) => { session = data; store('dordeBaglaRoom', data, sessionStorage); });
+socket.on('session', (data) => { session = data; store('dordeBaglaRoom', data); });
 
 socket.on('state', (next) => {
   const prev = state;
@@ -246,7 +260,6 @@ socket.on('state', (next) => {
   if (next.players.length < 2) {
     clearTimeout(resultTimer);
     $('game-over-overlay').classList.add('hidden');
-    $('chat-panel').classList.add('hidden');
     $('room-code-text').textContent = next.code;
     showScreen('waiting');
     return;
@@ -270,46 +283,36 @@ socket.on('state', (next) => {
 
 socket.on('notice', toast);
 socket.on('join-error', showError);
-socket.on('rejoin-error', () => { goHome(); showError('Oda kapanmış, yeni bir oda kur.'); });
+socket.on('rejoin-error', () => {
+  const wasPlaying = state;
+  goHome();
+  if (wasPlaying) showError('Oda kapanmış, yeni bir oda kur.');
+});
 
 // ── Sohbet ─────────────────────────────────
-let unread = 0;
-function setUnread(n) {
-  unread = n;
-  $('chat-badge').textContent = n;
-  $('chat-badge').classList.toggle('hidden', !n);
-}
-$('btn-chat').onclick = () => {
-  $('chat-panel').classList.remove('hidden');
-  setUnread(0);
-  $('chat-log').scrollTop = $('chat-log').scrollHeight;
-};
-$('btn-chat-close').onclick = () => $('chat-panel').classList.add('hidden');
+const say = (text) => { if (socket.connected) { socket.emit('chat', text); play('send'); } };
 $('emoji-row').replaceChildren(...EMOJIS.map((e) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.textContent = e;
-  b.onclick = () => socket.emit('chat', e);
+  b.onclick = () => say(e);
   return b;
 }));
 $('chat-form').onsubmit = (e) => {
   e.preventDefault();
   const text = $('chat-input').value.trim();
   if (!text || !socket.connected) return;
-  socket.emit('chat', text);
+  say(text);
   $('chat-input').value = '';
 };
-socket.on('chat', ({ from, text, name }) => {
+socket.on('chat', ({ from, text }) => {
   const mine = from === state?.you;
   const line = document.createElement('div');
   line.className = `msg${mine ? ' mine' : ''}`;
   line.textContent = text;
   $('chat-log').appendChild(line);
   $('chat-log').scrollTop = $('chat-log').scrollHeight;
-  if (!mine && $('chat-panel').classList.contains('hidden')) {
-    setUnread(unread + 1);
-    toast(`${name}: ${text}`);
-  }
+  if (!mine) play('receive');
 });
 
 // ── Confetti ───────────────────────────────

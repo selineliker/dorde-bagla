@@ -39,12 +39,6 @@
         <p class="subtitle">Arkadaşınla online oyna!</p>
       </div>
 
-      <div class="stats">
-        <div><b id="stat-win">0</b>Galibiyet</div>
-        <div><b id="stat-loss">0</b>Mağlubiyet</div>
-        <div><b id="stat-draw">0</b>Beraberlik</div>
-      </div>
-
       <div class="input-group">
         <label for="player-name">Bu oyundaki ismin</label>
         <input type="text" id="player-name" placeholder="İsmini gir..." maxlength="15" autocomplete="off">
@@ -82,6 +76,7 @@
       <section>
         <h3>Profil</h3>
         <div class="input-group"><input type="text" id="set-name" placeholder="Kalıcı ismin" maxlength="15" autocomplete="off"></div>
+        <h3>Profil simgem</h3>
         <div class="picker" id="pick-avatar"></div>
       </section>
       <section>
@@ -97,6 +92,10 @@
         <label class="toggle">Kaybetme <input type="checkbox" id="snd-loss"></label>
         <label class="toggle">Beraberlik <input type="checkbox" id="snd-draw"></label>
         <label class="toggle">Odaya giriş <input type="checkbox" id="snd-join"></label>
+        <label class="toggle">Pul düşmesi <input type="checkbox" id="snd-drop"></label>
+        <label class="toggle">Buton tıklaması <input type="checkbox" id="snd-click"></label>
+        <label class="toggle">Mesaj gönderme <input type="checkbox" id="snd-send"></label>
+        <label class="toggle">Mesaj alma (bildirim) <input type="checkbox" id="snd-receive"></label>
       </section>
       <button class="btn btn-primary" id="btn-save">Kaydet</button>
     </div>
@@ -122,19 +121,25 @@
   <!-- ═══════════ OYUN EKRANI ═══════════ -->
   <div id="game-screen" class="screen">
     <button class="corner-btn left leave-btn" aria-label="Ana menü">🏠</button>
-    <button class="chat-fab" id="btn-chat" aria-label="Sohbet">💬<span id="chat-badge" class="hidden">0</span></button>
     <div class="game-container">
       <!-- Üst bar -->
       <div class="game-header">
         <div class="player-info player1-info">
           <span class="player-score" id="score-p1">0</span>
-          <span class="player-label" id="name-p1">Sen</span>
+          <span class="avatar" id="av-p1"></span><span class="player-label" id="name-p1">Sen</span>
         </div>
         <div class="vs-badge">VS</div>
         <div class="player-info player2-info">
           <span class="player-label" id="name-p2">Rakip</span>
+          <span class="avatar" id="av-p2"></span>
           <span class="player-score" id="score-p2">0</span>
         </div>
+      </div>
+
+      <div class="tally">
+        <span><b id="t-win">0</b> Galibiyet</span>
+        <span><b id="t-loss">0</b> Mağlubiyet</span>
+        <span><b id="t-draw">0</b> Beraberlik</span>
       </div>
 
       <!-- Sıra göstergesi -->
@@ -151,6 +156,15 @@
         </div>
       </div>
 
+      <div class="chat">
+        <div id="chat-log" class="chat-log"></div>
+        <div class="emoji-row" id="emoji-row"></div>
+        <form id="chat-form">
+          <input id="chat-input" maxlength="120" placeholder="Mesaj yaz..." autocomplete="off">
+          <button type="submit">Gönder</button>
+        </form>
+      </div>
+
       <!-- Sonuç ekranı (overlay) -->
       <div id="game-over-overlay" class="game-over-overlay hidden">
         <div class="game-over-card">
@@ -163,16 +177,6 @@
       </div>
 
     </div>
-  </div>
-
-  <div id="chat-panel" class="chat-panel hidden">
-    <div class="chat-head">Sohbet <button id="btn-chat-close" aria-label="Kapat">✕</button></div>
-    <div id="chat-log" class="chat-log"></div>
-    <div class="emoji-row" id="emoji-row"></div>
-    <form id="chat-form">
-      <input id="chat-input" maxlength="120" placeholder="Mesaj yaz..." autocomplete="off">
-      <button type="submit">Gönder</button>
-    </form>
   </div>
 
   <div id="modal" class="modal hidden">

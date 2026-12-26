@@ -9,7 +9,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
   // Render proxy arkasında güvenilir bağlantı için
-  pingTimeout: 60000,
+  pingTimeout: 20000,
   pingInterval: 25000,
   transports: ['polling', 'websocket'],
   allowUpgrades: true,
@@ -87,16 +87,16 @@ function dropPiece(board, col, player) {
 
 // ── Socket.io olayları ────────────────────────────────────
 const COLORS = ['red', 'yellow', 'green', 'blue', 'purple', 'pink', 'orange'];
-const AVATARS = ['😀', '😎', '🦊', '🐱', '🐼', '🦁', '🐸', '🦄', '👑', '🔥'];
 const clean = (v, n) => String(v ?? '').trim().slice(0, n);
+const ICONS = ['', '🦊', '🐱', '🐶', '🐼', '🦁', '🐸', '🦄', '🐧', '🐙', '🦋', '👑', '🔥', '⚡', '⭐', '🌙', '🍀', '🍓', '⚽', '🎮', '🚀', '🎧'];
 
 function newPlayer(socket, data) {
   return {
     id: socket.id,
     token: randomUUID(),
     name: clean(data.name, 15) || 'Oyuncu',
-    avatar: AVATARS.includes(data.avatar) ? data.avatar : AVATARS[0],
-    score: 0,
+    avatar: ICONS.includes(data.avatar) ? data.avatar : '',
+    device: clean(data.device, 40),
     online: true,
     timer: null,
   };
@@ -111,11 +111,11 @@ function resetBoard(room, turn) {
 function sync(room) {
   room.players.forEach((p, you) => {
     io.to(p.id).emit('state', {
-      code: room.code, you, colors: room.colors, board: room.board, turn: room.currentTurn,
+      code: room.code, you, colors: room.colors, wins: room.wins, draws: room.draws, board: room.board, turn: room.currentTurn,
       over: room.over, winner: room.winner, winCells: room.winCells, lastMove: room.lastMove,
       voted: room.votes.has(p.token),
       rivalWants: room.players.some((o) => o !== p && room.votes.has(o.token)),
-      players: room.players.map((o) => ({ name: o.name, avatar: o.avatar, score: o.score, online: o.online })),
+      players: room.players.map((o) => ({ name: o.name, avatar: o.avatar, online: o.online })),
     });
   });
 }
@@ -135,8 +135,7 @@ function removePlayer(room, player) {
 
   // Kalan oyuncu odanın sahibi olur, pul rengi değişmez
   const rest = room.players[0];
-  if (i === 0) room.colors.reverse();
-  rest.score = 0;
+  if (i === 0) { room.colors.reverse(); room.wins.reverse(); }
   resetBoard(room, 1);
   if (!rest.online) arm(room, rest);
   io.to(rest.id).emit('notice', `${player.name} oyundan ayrıldı`);
@@ -169,7 +168,7 @@ io.on('connection', (socket) => {
     const player = newPlayer(socket, data || {});
     let colors = [data?.colors?.[0], data?.colors?.[1]];
     if (!colors.every((c) => COLORS.includes(c)) || colors[0] === colors[1]) colors = ['red', 'yellow'];
-    const room = { code: generateRoomCode(), players: [player], colors };
+    const room = { code: generateRoomCode(), players: [player], colors, wins: [0, 0], draws: 0 };
     resetBoard(room, 1);
     rooms.set(room.code, room);
     enter(room, player);
@@ -179,11 +178,31 @@ io.on('connection', (socket) => {
   socket.on('join-room', (data) => {
     const room = rooms.get(clean(data?.code, 4).toUpperCase());
     if (!room) return socket.emit('join-error', 'Oda bulunamadı! Kodu kontrol edin.');
-    if (room.players.length >= 2) return socket.emit('join-error', 'Oda dolu!');
+
+    // Aynı telefon tekrar giriyorsa ikinci oyuncu sayma, eski yerine oturt
+    const device = clean(data.device, 40);
+    const own = device && room.players.find((p) => p.device === device);
+    if (own) {
+      if (own.id !== socket.id) { leave(); io.to(own.id).emit('rejoin-error'); }
+      clearTimeout(own.timer);
+      Object.assign(own, { id: socket.id, online: true, name: clean(data.name, 15) || own.name });
+      enter(room, own);
+      return sync(room);
+    }
+
+    const away = room.players.findIndex((p) => !p.online);
+    if (room.players.length >= 2 && away === -1) return socket.emit('join-error', 'Oda dolu!');
     leave();
     const player = newPlayer(socket, data);
-    room.players.push(player);
-    if (!room.players[0].online) arm(room, room.players[0]);
+    if (room.players.length >= 2) {
+      // Oda "dolu" ama biri bağlı değil: yerini yeni gelen alır
+      clearTimeout(room.players[away].timer);
+      room.players[away] = player;
+      resetBoard(room, 1);
+    } else {
+      room.players.push(player);
+    }
+    room.players.filter((p) => !p.online).forEach((p) => arm(room, p));
     enter(room, player);
     sync(room);
   });
@@ -212,10 +231,11 @@ io.on('connection', (socket) => {
     if (room.winCells) {
       room.over = true;
       room.winner = me;
-      room.players[index].score++;
+      room.wins[index]++;
     } else if (isBoardFull(room.board)) {
       room.over = true;
       room.winner = 0;
+      room.draws++;
     } else {
       room.currentTurn = 3 - me;
     }
