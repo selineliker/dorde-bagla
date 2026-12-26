@@ -744,7 +744,7 @@ body {
 .disc.d1 { background: radial-gradient(circle at 35% 35%, var(--p1-light), var(--p1) 55%, var(--p1-dark)); }
 .disc.d2 { background: radial-gradient(circle at 35% 35%, var(--p2-light), var(--p2) 55%, var(--p2-dark)); }
 .disc.fall { z-index: 2; animation: disc-fall .45s cubic-bezier(.45,0,.8,.6); }
-@keyframes disc-fall { from { transform: translateY(calc(var(--rows) * -115%)); } }
+@keyframes disc-fall { from { transform: translateY(calc(var(--rows) * -135%)); } }
 .disc.win { animation: disc-win .6s ease-in-out infinite alternate; }
 @keyframes disc-win { to { transform: scale(.82); box-shadow: 0 0 0 3px #fff, 0 0 18px #fff; } }
 
@@ -768,3 +768,22 @@ body {
 #connection-banner { background: #213d78; }
 .chat.chat-panel { bottom: 76px; border-radius: 18px; left: 8px; right: 8px; height: min(50dvh, 400px); }
 .cell { overflow: visible; } /* düşen pul deliğin dışında da görünsün */
+
+/* ── Sadece yazma satırı, tahta boş alanı doldurur ── */
+#game-screen .game-container { padding: 14px 8px 10px; }
+.bubble-slot { height: 44px; }
+.bubble { top: 6px; max-width: 94%; padding: 7px 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bubble.mine, .bubble.mine::before, .bubble.mine::after { background: #1668ff; color: #fff; }
+#game-screen .board-wrapper { flex: 1 1 0; min-height: 0; margin: 0; width: 100%; max-width: 424px; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; }
+#game-screen .board { flex: none; align-content: space-between; }
+.composer { width: 100%; max-width: 424px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+.composer-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; min-height: 52px; }
+.composer #chat-form { flex: 1; min-width: 0; }
+.composer .chat-fab { position: static; flex: none; width: 52px; height: 52px; }
+#game-screen.typing .tally { display: none; }
+/* Hücreler yuvarlak kalsın, tahta uzayınca yalnızca satır araları açılsın */
+#game-screen .board { aspect-ratio: auto; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(7, auto); max-width: none; max-height: none; }
+#game-screen .cell { width: 100%; min-width: 0; min-height: 0; }
+.composer.chat { flex: none; min-height: 0; max-width: 424px; }
+/* Bir tık daha koyu lacivert */
+.board, .corner-btn, .chat-fab { background: linear-gradient(160deg, #1a3064, #112248); border-color: #2c4885; }

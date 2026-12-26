@@ -174,9 +174,8 @@ function goHome() {
   try { localStorage.removeItem('dordeBaglaRoom'); } catch { /* yok */ }
   state = null;
   clearTimeout(resultTimer);
-  ['game-over-overlay', 'modal', 'chat-panel'].forEach((id) => $(id).classList.add('hidden'));
-  $('chat-log').replaceChildren();
-  setUnread(0);
+  ['game-over-overlay', 'modal'].forEach((id) => $(id).classList.add('hidden'));
+  toggleChat(false);
   clearBubble();
   refreshLobby();
   showScreen('lobby');
@@ -277,7 +276,7 @@ socket.on('state', (next) => {
   if (next.players.length < 2) {
     clearTimeout(resultTimer);
     $('game-over-overlay').classList.add('hidden');
-    $('chat-panel').classList.add('hidden');
+    toggleChat(false);
     clearBubble();
     $('room-code-text').textContent = next.code;
     showScreen('waiting');
@@ -312,8 +311,8 @@ socket.on('rejoin-error', () => {
 const say = (text) => { if (socket.connected) { socket.emit('chat', text); play('send'); } };
 
 // Sıra yazısının altındaki düşünce balonu: gelen mesaj ya da "yazıyor" noktaları
-let unread = 0;
 let bubbleText = '';
+let bubbleMine = false;
 let rivalTyping = false;
 let bubbleTimer;
 let typingTimer;
@@ -321,6 +320,7 @@ let typingSent = 0;
 function drawBubble() {
   const el = $('bubble');
   el.classList.toggle('hidden', !bubbleText && !rivalTyping);
+  el.classList.toggle('mine', !!bubbleText && bubbleMine);
   if (bubbleText) el.textContent = bubbleText;
   else if (rivalTyping) el.innerHTML = '<span class="dots" aria-label="Rakibin yazıyor"><i></i><i></i><i></i></span>';
 }
@@ -331,22 +331,21 @@ function clearBubble() {
   clearTimeout(typingTimer);
   drawBubble();
 }
-function setUnread(n) {
-  unread = n;
-  $('chat-badge').textContent = n;
-  $('chat-badge').classList.toggle('hidden', !n);
-}
 function sendTyping(on) {
   if (on && Date.now() - typingSent < 1500) return;
   typingSent = on ? Date.now() : 0;
   if (socket.connected) socket.emit('typing', on);
 }
-$('btn-chat').onclick = () => {
-  $('chat-panel').classList.toggle('hidden');
-  setUnread(0);
-  $('chat-log').scrollTop = $('chat-log').scrollHeight;
-};
-$('btn-chat-close').onclick = () => { $('chat-panel').classList.add('hidden'); sendTyping(false); };
+function toggleChat(open) {
+  $('chat-form').classList.toggle('hidden', !open);
+  $('emoji-row').classList.toggle('hidden', !open);
+  if (!open) { $('chat-input').blur(); sendTyping(false); }
+}
+$('btn-chat').onclick = () => toggleChat($('chat-form').classList.contains('hidden'));
+// Emojiye ya da Gönder'e basınca klavye kapanmasın
+document.querySelector('.composer').addEventListener('pointerdown', (e) => {
+  if (e.target.closest('#emoji-row button, #chat-form button')) e.preventDefault();
+});
 $('chat-input').oninput = () => sendTyping(!!$('chat-input').value.trim());
 $('chat-input').onblur = () => sendTyping(false);
 socket.on('typing', (on) => {
@@ -371,20 +370,42 @@ $('chat-form').onsubmit = (e) => {
   $('chat-input').value = '';
 };
 socket.on('chat', ({ from, text }) => {
-  const mine = from === state?.you;
-  const line = document.createElement('div');
-  line.className = `msg${mine ? ' mine' : ''}`;
-  line.textContent = text;
-  $('chat-log').appendChild(line);
-  $('chat-log').scrollTop = $('chat-log').scrollHeight;
-  if (mine) return;
-  play('receive');
-  rivalTyping = false;
+  bubbleMine = from === state?.you;
+  if (!bubbleMine) { play('receive'); rivalTyping = false; }
   bubbleText = text;
   clearTimeout(bubbleTimer);
   bubbleTimer = setTimeout(() => { bubbleText = ''; drawBubble(); }, 3500);
   drawBubble();
-  if ($('chat-panel').classList.contains('hidden')) setUnread(unread + 1);
+});
+
+// ── Tahta boş alanı doldursun ──────────────
+function fitBoard() {
+  const area = document.querySelector('#game-screen .board-wrapper');
+  const board = $('board');
+  const maxW = area.clientWidth;
+  const maxH = area.clientHeight;
+  if (!maxW || !maxH) return;
+  board.style.height = 'auto';
+  let width = maxW;
+  board.style.width = `${width}px`;
+  for (let i = 0; i < 3 && board.offsetHeight > maxH; i++) {
+    width = Math.floor(width * maxH / board.offsetHeight);
+    board.style.width = `${width}px`;
+  }
+  // Yükseklik artıyorsa satır aralarını açarak doldur
+  board.style.height = `${Math.min(maxH, Math.floor(board.offsetHeight * 1.3))}px`;
+}
+new ResizeObserver(fitBoard).observe(document.querySelector('#game-screen .board-wrapper'));
+new MutationObserver(fitBoard).observe($('board'), { childList: true });
+
+// Klavye açılınca tahta altında kalmasın
+window.visualViewport?.addEventListener('resize', () => {
+  const view = window.visualViewport;
+  const keyboard = window.innerHeight - view.height > 150;
+  const screen = $('game-screen');
+  screen.style.height = keyboard ? `${view.height}px` : '';
+  screen.classList.toggle('typing', keyboard);
+  if (keyboard) window.scrollTo(0, 0);
 });
 
 // ── Confetti ───────────────────────────────

@@ -158,7 +158,16 @@
         </div>
       </div>
 
-      <button class="chat-fab" id="btn-chat" aria-label="Sohbet"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z"/></svg><span id="chat-badge" class="hidden">0</span></button>
+      <div class="composer chat">
+        <div class="emoji-row hidden" id="emoji-row"></div>
+        <div class="composer-row">
+          <form id="chat-form" class="hidden">
+            <input id="chat-input" maxlength="120" placeholder="Mesaj yaz..." autocomplete="off">
+            <button type="submit">Gönder</button>
+          </form>
+          <button class="chat-fab" id="btn-chat" aria-label="Sohbet"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z"/></svg></button>
+        </div>
+      </div>
 
       <!-- Sonuç ekranı (overlay) -->
       <div id="game-over-overlay" class="game-over-overlay hidden">
@@ -172,16 +181,6 @@
       </div>
 
     </div>
-  </div>
-
-  <div id="chat-panel" class="chat chat-panel hidden">
-    <div class="chat-head">Sohbet <button type="button" id="btn-chat-close" aria-label="Kapat">✕</button></div>
-    <div id="chat-log" class="chat-log"></div>
-    <div class="emoji-row" id="emoji-row"></div>
-    <form id="chat-form">
-      <input id="chat-input" maxlength="120" placeholder="Mesaj yaz..." autocomplete="off">
-      <button type="submit">Gönder</button>
-    </form>
   </div>
 
   <div id="modal" class="modal hidden">
