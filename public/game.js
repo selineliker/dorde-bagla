@@ -42,14 +42,16 @@ const TUNES = { win: [523, 659, 784, 1047], loss: [392, 330, 262, 196], draw: [4
   drop: [240, 150], click: [900], send: [700, 1050], receive: [1175, 880, 1175] };
 function play(kind) {
   if (!settings.sounds[kind] || !audio) return;
+  const soft = kind === 'click';
+  const step = ['drop', 'click', 'send', 'receive'].includes(kind) ? 0.07 : 0.15;
   TUNES[kind].forEach((freq, i) => {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    const step = ['drop', 'click', 'send', 'receive'].includes(kind) ? 0.07 : 0.15;
     const t = audio.currentTime + i * step;
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.2, t);
+    osc.type = soft ? 'sine' : 'triangle';
+    osc.frequency.value = soft ? 520 : freq;
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(soft ? 0.05 : 0.2, t + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, t + step + 0.1);
     osc.connect(gain).connect(audio.destination);
     osc.start(t);
@@ -57,6 +59,12 @@ function play(kind) {
   });
 }
 
+// Ses anahtarları "Kaydet"e basmadan hemen geçerli olsun
+document.addEventListener('change', (e) => {
+  if (!e.target.id.startsWith('snd-')) return;
+  settings.sounds[e.target.id.slice(4)] = e.target.checked;
+  store('dbSettings', settings);
+});
 document.addEventListener('click', (e) => {
   if (e.target.closest('button, .toggle input') && !e.target.closest('.chat')) play('click');
 });

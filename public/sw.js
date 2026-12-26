@@ -1,6 +1,6 @@
 // Dosyalar telefonda saklanır: sunucu uyurken bile kendi açılış ekranımız görünür.
 // public içindeki bir dosyayı değiştirince bu sürüm numarasını artır.
-const CACHE_NAME = 'dorde-bagla-v5';
+const CACHE_NAME = 'dorde-bagla-v6';
 const FILES = ['/', '/style.css', '/game.js', '/socket.io/socket.io.js', '/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
